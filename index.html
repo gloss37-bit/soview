@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>산성비 타자 게임</title>
+    <style>
+        /* style.css 내용 시작 */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #282c34;
+            color: #e0e0e0;
+            margin: 0;
+        }
+
+        #game-container {
+            background-color: #3a3f47;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            width: 90%;
+            max-width: 600px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        h1 {
+            color: #61dafb;
+            margin-bottom: 20px;
+        }
+
+        #score-area {
+            font-size: 1.5em;
+            margin-bottom: 15px;
+            color: #a0f0a0;
+        }
+
+        #game-area {
+            width: 100%;
+            height: 300px; /* 단어가 떨어지는 영역 높이 */
+            background-color: #20232a;
+            border: 2px solid #61dafb;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            position: relative; /* 단어들이 절대 위치로 움직일 수 있도록 */
+            overflow: hidden; /* 단어가 영역 밖으로 나가지 않게 숨김 */
+        }
+
+        .word {
+            position: absolute;
+            top: -30px; /* 초기에는 화면 위에서 시작 */
+            padding: 5px 10px;
+            background-color: #e0e0e0;
+            color: #282c34;
+            border-radius: 5px;
+            font-size: 1.2em;
+            font-weight: bold;
+            white-space: nowrap; /* 단어가 줄바꿈되지 않도록 */
+            box-shadow: 2px 2px 5px rgba(0, 0, 0, 0.3);
+            z-index: 10; /* 입력창보다 위에 있도록 */
+        }
+
+        #typing-input {
+            width: calc(100% - 20px);
+            padding: 12px;
+            border: 2px solid #61dafb;
+            border-radius: 5px;
+            font-size: 1.2em;
+            background-color: #444a54;
+            color: #e0e0e0;
+            margin-bottom: 15px;
+            box-sizing: border-box; /* 패딩이 너비에 포함되도록 */
+        }
+
+        #typing-input::placeholder {
+            color: #bbb;
+        }
+
+        #start-button, #restart-button {
+            background-color: #61dafb;
+            color: #282c34;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 5px;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+            font-weight: bold;
+        }
+
+        #start-button:hover, #restart-button:hover {
+            background-color: #21a1f1;
+        }
+
+        #typing-input:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        #game-over-message {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #e0e0e0;
+            border-radius: 10px;
+            z-index: 20;
+        }
+
+        #game-over-message h2 {
+            font-size: 2.5em;
+            color: #f06060;
+            margin-bottom: 20px;
+        }
+        /* style.css 내용 끝 */
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>산성비 타자 게임</h1>
+        <div id="score-area">점수: <span id="score">0</span></div>
+        <div id="game-area">
+            <!-- 단어들이 떨어지는 공간 -->
+        </div>
+        <input type="text" id="typing-input" placeholder="여기에 입력하세요" disabled>
+        <button id="start-button">게임 시작</button>
+        <div id="game-over-message" style="display: none;">
+            <h2>게임 오버!</h2>
+            <button id="restart-button">다시 시작</button>
+        </div>
+    </div>
+
+    <script>
+        /* script.js 내용 시작 */
+        document.addEventListener('DOMContentLoaded', () => {
+            const gameArea = document.getElementById('game-area');
+            const typingInput = document.getElementById('typing-input');
+            const scoreSpan = document.getElementById('score');
+            const startButton = document.getElementById('start-button');
+            const gameOverMessage = document.getElementById('game-over-message');
+            const restartButton = document.getElementById('restart-button');
+
+            const words = [
+                '사과', '바나나', '포도', '멜론', '수박', '딸기', '오렌지', '레몬',
+                '키위', '망고', '복숭아', '배', '자두', '체리', '블루베리', '라즈베리',
+                '컴퓨터', '프로그래밍', '자바스크립트', '개발자', '웹사이트', '인터넷',
+                '코딩', '프론트엔엔드', '백엔드', '알고리즘', '데이터', '네트워크',
+                '클라우드', '서버', '운영체제', '모바일', '애플리케이션', '디자인'
+            ];
+
+            let score = 0;
+            let fallingWords = []; // 현재 떨어지고 있는 단어 객체들을 저장
+            let wordGenerationInterval;
+            let wordFallInterval;
+            let gameSpeed = 1000; // 단어 생성 주기 (ms)
+            let fallSpeed = 50;   // 단어 떨어지는 속도 (ms 당 이동 픽셀)
+
+            function getRandomWord() {
+                return words[Math.floor(Math.random() * words.length)];
+            }
+
+            function createWord() {
+                if (!gameArea) { // gameArea가 없는 경우 오류 방지
+                    console.error("Game area not found.");
+                    return;
+                }
+                const wordText = getRandomWord();
+                const wordElement = document.createElement('div');
+                wordElement.classList.add('word');
+                wordElement.textContent = wordText;
+
+                // gameArea 너비 내에서 무작위 x 위치 설정 (단어 너비 고려)
+                const maxLeft = gameArea.clientWidth - 100; // 대략적인 단어 최대 너비 100px 고려
+                wordElement.style.left = `${Math.max(0, Math.random() * maxLeft)}px`;
+                wordElement.style.top = '-30px'; // 화면 위에서 시작
+
+                gameArea.appendChild(wordElement);
+
+                fallingWords.push({
+                    element: wordElement,
+                    text: wordText,
+                    top: -30
+                });
+            }
+
+            function animateWords() {
+                for (let i = 0; i < fallingWords.length; i++) {
+                    const word = fallingWords[i];
+                    word.top += fallSpeed / 10; // 단어 떨어지는 속도 조절
+                    word.element.style.top = `${word.top}px`;
+
+                    // 단어가 바닥에 닿았는지 확인
+                    if (word.top + word.element.clientHeight > gameArea.clientHeight) {
+                        gameOver();
+                        return; // 게임 오버되면 더 이상 단어 이동 처리 안 함
+                    }
+                }
+                // 점수에 따라 난이도 조절 (선택 사항)
+                // if (score > 0 && score % 10 === 0 && gameSpeed > 300) {
+                //     gameSpeed -= 50;
+                //     clearInterval(wordGenerationInterval);
+                //     wordGenerationInterval = setInterval(createWord, gameSpeed);
+                // }
+            }
+
+            function startGame() {
+                score = 0;
+                scoreSpan.textContent = score;
+                fallingWords = [];
+                gameArea.innerHTML = ''; // 기존 단어 모두 제거
+                typingInput.value = '';
+                typingInput.disabled = false;
+                typingInput.focus();
+                startButton.style.display = 'none';
+                gameOverMessage.style.display = 'none';
+
+                wordGenerationInterval = setInterval(createWord, gameSpeed); // 1초마다 새 단어 생성
+                wordFallInterval = setInterval(animateWords, 100); // 100ms마다 단어 이동
+
+                // 난이도 조절 (예: 10초마다 단어 생성 속도 올리기)
+                // setInterval(() => {
+                //     if (gameSpeed > 300) {
+                //         gameSpeed -= 50;
+                //         clearInterval(wordGenerationInterval);
+                //         wordGenerationInterval = setInterval(createWord, gameSpeed);
+                //     }
+                // }, 10000);
+            }
+
+            function gameOver() {
+                clearInterval(wordGenerationInterval);
+                clearInterval(wordFallInterval);
+                typingInput.disabled = true;
+                gameOverMessage.style.display = 'flex';
+                // 선택적으로 최종 점수 표시
+                // gameOverMessage.querySelector('h2').textContent = `게임 오버! 최종 점수: ${score}`;
+            }
+
+            typingInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    const typedText = typingInput.value.trim();
+                    if (typedText === '') return;
+
+                    let found = false;
+                    for (let i = 0; i < fallingWords.length; i++) {
+                        if (fallingWords[i] && fallingWords[i].text === typedText) {
+                            gameArea.removeChild(fallingWords[i].element); // 화면에서 제거
+                            fallingWords.splice(i, 1); // 배열에서 제거
+                            score++;
+                            scoreSpan.textContent = score;
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if (!found) {
+                        // 틀렸을 때의 처리 (예: 경고, 패널티)
+                        // console.log("틀렸습니다!");
+                    }
+                    typingInput.value = ''; // 입력창 비우기
+                }
+            });
+
+            startButton.addEventListener('click', startGame);
+            restartButton.addEventListener('click', startGame);
+        });
+        /* script.js 내용 끝 */
+    </script>
+</body>
+</html>
